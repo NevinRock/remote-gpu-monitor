@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "eslint extension.js prefs.js lib tests eslint.config.js"
+    "lint": "eslint extension.js prefs.js lib tests eslint.config.js",
+    "test": "./scripts/test.sh",
+    "build": "./scripts/build.sh"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "2.12.1",

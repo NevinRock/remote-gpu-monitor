@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import {parseCsv, parseGpuSnapshot, parseRemoteOutput, projectPath} from '../lib/parser.js';
 import {sshArgv, classifyFailure, Collector} from '../lib/collector.js';
 import {intervalFor, isStale, memoryLevel} from '../lib/policy.js';
-import {readConfig} from '../lib/config.js';
+import {panelIconPath, readConfig} from '../lib/config.js';
 
 let count = 0;
 
@@ -96,5 +96,20 @@ try {
 } finally {
     collector.cancel();
     GLib.unlink(path);
+}
+const iconTempDir = GLib.dir_make_tmp('remote-gpu-icon-XXXXXX');
+try {
+    check(
+        panelIconPath(iconTempDir) === `${iconTempDir}/icons/remote-gpu-panel.png`,
+        'source tree icon fallback',
+    );
+    GLib.file_set_contents(`${iconTempDir}/remote-gpu-panel.png`, 'png');
+    check(
+        panelIconPath(iconTempDir) === `${iconTempDir}/remote-gpu-panel.png`,
+        'packaged root icon precedence',
+    );
+} finally {
+    GLib.unlink(`${iconTempDir}/remote-gpu-panel.png`);
+    GLib.rmdir(iconTempDir);
 }
 print(`${count} checks passed`);
