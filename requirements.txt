@@ -1,3 +1,0 @@
-# Runtime uses Python 3.10+ standard library only (tkinter, ctypes, winreg, subprocess, json).
-# Optional test runner:
-# pytest>=8.0
