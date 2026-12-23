@@ -74,9 +74,9 @@ Building from source requires `gnome-extensions` (from GNOME Shell) and `glib-co
 
 If you previously installed `remote-gpu-monitor@local` or `remote-gpu-monitor@nevinrock.github.io`, disable that extension before enabling the new UUID to avoid duplicate indicators. The GSettings schema ID is unchanged, so your SSH aliases and extension preferences remain available on the same computer.
 
-Look for the server-and-GPU icon on the right of the top panel. If no host is configured, open its menu and choose **连接设置…**.
+Look for the server-and-GPU icon on the right of the top panel. If no host is configured, open its menu and choose **Connection settings…**.
 
-The extension settings include **语言 / Language** and **菜单主题 / Menu theme**. Choose 中文 or English to change both the settings page and the GPU dropdown. The theme choices are 深色 / 浅色 in Chinese and Dark / Light in English. The theme changes only this extension's dropdown. Both settings take effect without changing the SSH connection or refresh interval.
+The extension settings include **Language** and **Menu theme**. Choose Chinese or English to change both the settings page and the GPU dropdown (the default language is Chinese, which can be switched to English in Preferences). The theme choices are **Dark** and **Light**, affecting only this extension's dropdown. Both settings take effect without changing the SSH connection or refresh interval.
 
 The **Website** row in preferences opens the [GitHub repository](https://github.com/NevinRock/remote-gpu-monitor). GNOME Extensions also uses the repository URL from `metadata.json` for its website link.
 
@@ -97,7 +97,7 @@ Host gpu-server
     ProxyJump gateway
 ```
 
-Open **Connection Settings / 连接设置**, add one or more servers (each with a display name, primary SSH alias, and optional fallback alias), and click **Test / 测试**. OpenSSH reads `~/.ssh/config` and handles `ProxyJump`. An optional custom SSH config path and executable are available. Connect in a terminal first to accept and verify a new host key and to establish noninteractive authentication. The monitor requires strict host-key checking and batch mode; it never edits SSH config or credentials.
+Open **Connection settings…**, add one or more servers (each with a display name, primary SSH alias, and optional fallback alias), and click **Test**. OpenSSH reads `~/.ssh/config` and handles `ProxyJump`. An optional custom SSH config path and executable are available. Connect in a terminal first to accept and verify a new host key and to establish noninteractive authentication. The monitor requires strict host-key checking and batch mode; it never edits SSH config or credentials.
 
 Click the server heading at the top of the panel menu to switch between configured servers at any time. The monitor polls only the active server and caches each server's latest snapshot in memory for instant switching. Existing single-server configurations are migrated automatically.
 
@@ -107,9 +107,9 @@ A fallback route is attempted once if the primary query fails. Each route has a 
 
 The default base interval is 60 seconds. Battery saving is enabled by default and changes polling to 300 seconds when UPower reports battery power. If UPower is unavailable, the base interval is used. Choose 30, 60, 120 or 300 seconds in the menu or preferences. Disable battery saving to use a fixed interval. Polls never overlap or queue up.
 
-The 2 px **GPU** bar is NVIDIA's sampled `utilization.gpu` and always uses blue. The **显存 / VRAM** bar shows used memory divided by total memory: green below 80%, orange from 80% to below 90%, and red from 90% upward. Memory labels use GiB (MiB / 1024). `—` means the remote sensor did not report a value. The dropdown shows used/total/free VRAM, temperature, power and the time since the last successful sample; copied status includes full GPU UUIDs.
+The 2 px **GPU** bar is NVIDIA's sampled `utilization.gpu` and always uses blue. The **VRAM** bar shows used memory divided by total memory: green below 80%, orange from 80% to below 90%, and red from 90% upward. Memory labels use GiB (MiB / 1024). `—` means the remote sensor did not report a value. The dropdown shows used/total/free VRAM, temperature, power and the time since the last successful sample; copied status includes full GPU UUIDs.
 
-Use **立即刷新** for one immediate query, **暂停刷新** to stop scheduled polling, and **恢复刷新** to query immediately. Pausing cancels a query in progress and keeps its last successful data. **停止监控** also pauses polling. **复制 GPU 状态** copies a human-readable snapshot, including GPU UUIDs. **错误详情** contains the last failure category and a short diagnostic.
+Use **Refresh now** for one immediate query, **Pause** to stop scheduled polling, and **Resume** to query immediately. Pausing cancels a query in progress and keeps its last successful data. **Stop monitoring** also pauses polling. **Copy GPU status** copies a human-readable snapshot, including GPU UUIDs. **Error details** contains the last failure category and a short diagnostic.
 
 A failed query keeps the last successful data and marks it stale. A snapshot is also considered stale when older than the larger of 90 seconds or 2.5 times the active interval. The cache is memory-only, so no stale data is restored after a Shell restart. The extension does not infer GPU ownership or allocate workloads.
 
