@@ -2,9 +2,37 @@
 
 [English README](README.md)
 
-这是一个适用于 **GNOME Shell 46–51** 的扩展，通过 SSH 读取远程 NVIDIA GPU 状态，在顶栏菜单显示利用率、显存、温度和功耗。点击某张显卡可展开该卡上的计算进程：所属用户、PID、显存占用、运行时长、项目目录和启动命令。工作目录只能读取 SSH 用户自己的进程（root 可读全部），其他用户的进程会退而显示命令行中的脚本路径。扩展支持中文 / English 和深色 / 浅色菜单；它不会在本机安装守护进程，也不要求本机有 NVIDIA 显卡。
+通过 OpenSSH 只读查询远程 NVIDIA GPU 状态的轻量监视器，提供 **Linux（GNOME Shell 46–51 扩展）** 与 **Windows 10 / 11（纯 Rust 原生托盘客户端）** 两个版本。
 
-## 普通用户需要什么
+支持多台服务器管理与面板顶部一键切换，实时展示每张显卡的利用率、显存、温度、功耗，点击显卡可展开计算进程（所属用户、PID、显存占用、运行时长、项目目录和启动命令）。两个版本均采用按间隔短连接查询，无后台守护进程，也不要求本机安装 NVIDIA 显卡或驱动，只需远程主机具备可用 `nvidia-smi`。
+
+## 版本与下载
+
+| 平台 | 实现方式 | 分支 | 下载方式 |
+| --- | --- | --- | --- |
+| **Linux (GNOME Shell 46–51)** | 原生 GNOME Shell 扩展（GJS / GTK4 / libadwaita） | [`main`](https://github.com/NevinRock/remote-gpu-monitor/tree/main) | [Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) 中的 `remote-gpu-monitor@_shiki_.shell-extension.zip` |
+| **Windows 10 / 11 (x64)** | 纯 Rust + 原生 Win32 单文件托盘程序（约 528 KB，私有内存 ~2–3 MB，零运行时依赖） | [`windows`](https://github.com/NevinRock/remote-gpu-monitor/tree/windows) | [Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) 中的 `remote-gpu-monitor.exe` |
+
+## Windows 原生客户端
+
+- **直接运行**：前往 [GitHub Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) 下载单文件 `remote-gpu-monitor.exe`，双击即可常驻系统托盘（图标与高 DPI 清单均已内嵌，无需 Python 或 WebView2）。
+- **运行要求**：Windows 10 / 11 (x64)、系统自带 OpenSSH 客户端（`ssh.exe`），并在 `%USERPROFILE%\.ssh\config` 配置好免密登录的主机别名。
+- **操作方式**：左键点击托盘图标打开/收起悬浮面板；点击面板左上角服务器名（或右键托盘图标）即可快速切换多台服务器；点击任意 GPU 卡片展开计算进程；支持置顶、深浅主题、中英文切换、省电模式与开机自启。支持命令行参数 `--show`（启动即打开面板）与 `--settings`（启动即打开设置）。
+- **从源码构建**：
+
+```powershell
+git clone -b windows https://github.com/NevinRock/remote-gpu-monitor.git
+cd remote-gpu-monitor
+cargo build --release
+```
+
+---
+
+## Linux（GNOME Shell 扩展）
+
+工作目录只能读取 SSH 用户自己的进程（root 可读全部），其他用户的进程会退而显示命令行中的脚本路径。扩展支持中文 / English、深色 / 浅色菜单以及多服务器快速切换。
+
+### 普通用户需要什么
 
 - 本机运行 GNOME Shell 46–51。目前仅在 51.1 上实机测试；46–50 已参照 GNOME 版本迁移指南检查，尚待实机验证。
 - 本机需要 `ssh`、`setsid`、`kill`。
@@ -58,7 +86,7 @@ Host gpu-server
     User alice
 ```
 
-先在终端运行一次 `ssh gpu-server`，验证主机密钥并确认认证正常。然后打开扩展设置，把 `gpu-server` 填入“主要 SSH 别名”，点击“测试”。远程主机的 `nvidia-smi` 需要能在非交互式 SSH 命令中运行。扩展使用严格主机密钥检查和批处理模式，不修改 SSH 配置或凭据。
+先在终端运行一次 `ssh gpu-server`，验证主机密钥并确认认证正常。然后打开扩展设置，可以添加一台或多台服务器（分别填写显示名称、主要 SSH 别名及可选备用别名），并点击“测试”。点击菜单最上方服务器标题即可展开列表一键切换服务器，后台仅轮询当前激活服务器并在内存中缓存各服务器最近快照；旧版单服务器配置会自动无损迁移。远程主机的 `nvidia-smi` 需要能在非交互式 SSH 命令中运行。扩展使用严格主机密钥检查和批处理模式，不修改 SSH 配置或凭据。
 
 扩展会按设置间隔发起一次短连接。GPU 利用率是蓝色细线；显存占用低于 80% 为绿色，80% 起为橙色，90% 起为红色。菜单可以立即刷新、暂停刷新、复制 GPU 状态；只有点击“复制 GPU 状态”时才会写入剪贴板。
 

@@ -2,11 +2,35 @@
 
 [简体中文说明](README.zh-CN.md)
 
-A GNOME Shell 46–51 extension for read-only NVIDIA GPU status over SSH. It adds a compact server-and-GPU icon on the right side of the top panel and a scrollable dropdown with each GPU's sampled utilization, VRAM use, temperature and power. GPU identities come from UUIDs and the list is discovered at every sample. Click a GPU to expand the compute processes running on it: owner, PID, VRAM, elapsed time, project directory and command line.
+Read-only remote NVIDIA GPU status monitor over OpenSSH for **Linux (GNOME Shell 46–51)** and **Windows 10 / 11**. It displays each GPU's utilization, VRAM use, temperature, power draw, and per-GPU compute processes (owner, PID, VRAM, elapsed time, project directory, and command line), with multi-server switching directly from the panel header.
 
-The extension uses one short-lived SSH query per poll. It has no daemon and does not require local NVIDIA drivers. The remote host needs `nvidia-smi`.
+Both editions use one short-lived SSH query per poll, require no daemon and no local NVIDIA drivers, and only need `nvidia-smi` on the remote host.
 
-## Requirements for users
+## Editions & Downloads
+
+| Platform | Implementation | Branch | Download |
+| --- | --- | --- | --- |
+| **Linux (GNOME Shell 46–51)** | Native GNOME Shell extension (GJS / GTK4 / libadwaita) | [`main`](https://github.com/NevinRock/remote-gpu-monitor/tree/main) | `remote-gpu-monitor@_shiki_.shell-extension.zip` on [Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) |
+| **Windows 10 / 11 (x64)** | Standalone native Rust + Win32 tray app (~528 KB, ~2–3 MB RAM, zero runtime dependencies) | [`windows`](https://github.com/NevinRock/remote-gpu-monitor/tree/windows) | `remote-gpu-monitor.exe` on [Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) |
+
+## Windows (Native Tray App)
+
+- **Download**: grab `remote-gpu-monitor.exe` from [GitHub Releases](https://github.com/NevinRock/remote-gpu-monitor/releases) and double-click to run — icons and Per-Monitor V2 DPI manifest are embedded, with no Python or WebView runtime required.
+- **Requirements**: Windows 10 / 11 (x64), Windows built-in OpenSSH client (`ssh.exe`), and noninteractive SSH aliases in `%USERPROFILE%\.ssh\config`.
+- **Usage**: left-click the tray icon to toggle the floating panel, click the server name in the top-left of the panel (or right-click the tray icon) to switch servers, and click any GPU card to expand its compute processes. Optional launch flags: `--show` (open panel on start), `--settings` (open settings on start).
+- **Build from source**:
+
+```powershell
+git clone -b windows https://github.com/NevinRock/remote-gpu-monitor.git
+cd remote-gpu-monitor
+cargo build --release
+```
+
+---
+
+## Linux (GNOME Shell Extension)
+
+### Requirements for users
 
 - GNOME Shell **46–51**. Version 51.1 has been tested locally; versions 46–50 have been checked against the GNOME porting guides but still need runtime testing. GNOME supplies GJS, GTK4 and libadwaita for the extension and its preferences; users do not need to install them separately on a normal GNOME installation.
 - On the local computer: the `ssh`, `setsid` and `kill` commands.
@@ -73,7 +97,9 @@ Host gpu-server
     ProxyJump gateway
 ```
 
-Open **Connection Settings / 连接设置**, enter `gpu-server` as the primary alias, optionally set a fallback alias, and click **Test / 测试**. OpenSSH reads `~/.ssh/config` and handles `ProxyJump`. An optional custom SSH config path and executable are available. Connect in a terminal first to accept and verify a new host key and to establish noninteractive authentication. The monitor requires strict host-key checking and batch mode; it never edits SSH config or credentials.
+Open **Connection Settings / 连接设置**, add one or more servers (each with a display name, primary SSH alias, and optional fallback alias), and click **Test / 测试**. OpenSSH reads `~/.ssh/config` and handles `ProxyJump`. An optional custom SSH config path and executable are available. Connect in a terminal first to accept and verify a new host key and to establish noninteractive authentication. The monitor requires strict host-key checking and batch mode; it never edits SSH config or credentials.
+
+Click the server heading at the top of the panel menu to switch between configured servers at any time. The monitor polls only the active server and caches each server's latest snapshot in memory for instant switching. Existing single-server configurations are migrated automatically.
 
 A fallback route is attempted once if the primary query fails. Each route has a 15-second overall timeout. It can be the same server through another alias; the dropdown identifies the route that supplied the latest valid sample.
 
