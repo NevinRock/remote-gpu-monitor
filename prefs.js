@@ -1,6 +1,7 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {Collector} from './lib/collector.js';
 import {readConfig} from './lib/config.js';
@@ -23,12 +24,32 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
 
         const connection = new Adw.PreferencesGroup();
         const entryRows = new Map();
+        const pendingEntrySaves = new Map();
+        const flushEntrySaves = () => {
+            for (const [key, entry] of pendingEntrySaves) {
+                GLib.source_remove(entry.timerId);
+                if (settings.get_string(key) !== entry.row.text)
+                    settings.set_string(key, entry.row.text);
+            }
+            pendingEntrySaves.clear();
+        };
         for (const [key, titleKey] of [['display-name', 'displayName'], ['primary-host', 'primaryHost'],
             ['fallback-host', 'fallbackHost'], ['ssh-config-path', 'sshConfigPath'],
             ['ssh-executable', 'sshExecutable']]) {
             const row = new Adw.EntryRow();
             row.text = settings.get_string(key);
-            row.connect('changed', () => settings.set_string(key, row.text));
+            row.connect('changed', () => {
+                const existing = pendingEntrySaves.get(key);
+                if (existing)
+                    GLib.source_remove(existing.timerId);
+                const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+                    pendingEntrySaves.delete(key);
+                    if (settings.get_string(key) !== row.text)
+                        settings.set_string(key, row.text);
+                    return GLib.SOURCE_REMOVE;
+                });
+                pendingEntrySaves.set(key, {timerId, row});
+            });
             connection.add(row);
             entryRows.set(titleKey, row);
         }
@@ -143,6 +164,7 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
         testButton.connect('clicked', async () => {
             if (testing)
                 return;
+            flushEntrySaves();
             testing = true;
             testButton.sensitive = false;
             renderTestStatus();
@@ -170,6 +192,7 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
             }
         });
         window.connect('close-request', () => {
+            flushEntrySaves();
             collector.cancel();
             settings.disconnect(languageSignal);
             settings.disconnect(appearanceSignal);

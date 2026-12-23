@@ -8,7 +8,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Monitor} from './lib/monitor.js';
-import {readConfig} from './lib/config.js';
+import {panelIconPath, readConfig} from './lib/config.js';
 import {INTERVALS, memoryLevel} from './lib/policy.js';
 import {languageOf, appearanceOf, tr} from './lib/i18n.js';
 import {projectPath} from './lib/parser.js';
@@ -190,7 +190,7 @@ class Indicator extends PanelMenu.Button {
         this.extension = extension;
         this.expandedGpus = new Set();
 
-        const iconFile = Gio.File.new_for_path(`${extension.path}/remote-gpu-panel.png`);
+        const iconFile = Gio.File.new_for_path(panelIconPath(extension.path));
         this.add_child(new St.Icon({
             gicon: Gio.FileIcon.new(iconFile),
             icon_size: 20,
