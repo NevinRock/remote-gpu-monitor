@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import {Collector} from './lib/collector.js';
-import {readConfig} from './lib/config.js';
+import {newServerId, parseServers, readConfig, saveServers, serverLabel} from './lib/config.js';
 import {INTERVALS} from './lib/policy.js';
 import {LANGUAGES, APPEARANCES, languageOf, appearanceOf, tr} from './lib/i18n.js';
 
@@ -13,7 +13,13 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
         const settings = this.getSettings();
         const language = () => languageOf(settings);
         let rendering = false;
-        const page = new Adw.PreferencesPage({title: 'Remote GPU Monitor', icon_name: 'video-display-symbolic'});
+        let servers = parseServers(settings);
+        let editingId = readConfig(settings).activeServerId;
+
+        const page = new Adw.PreferencesPage({
+            title: 'Remote GPU Monitor',
+            icon_name: 'video-display-symbolic',
+        });
 
         const appearanceGroup = new Adw.PreferencesGroup();
         const languageRow = new Adw.ComboRow({model: Gtk.StringList.new(['中文', 'English'])});
@@ -23,46 +29,115 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
         page.add(appearanceGroup);
 
         const connection = new Adw.PreferencesGroup();
-        const entryRows = new Map();
-        const pendingEntrySaves = new Map();
+        const headerButtons = new Gtk.Box({spacing: 6, valign: Gtk.Align.CENTER});
+        const addServerBtn = new Gtk.Button();
+        const removeServerBtn = new Gtk.Button();
+        headerButtons.append(addServerBtn);
+        headerButtons.append(removeServerBtn);
+        connection.set_header_suffix(headerButtons);
+
+        const serverRow = new Adw.ComboRow();
+        connection.add(serverRow);
+
+        let serverSaveTimer = 0;
+        const pendingGlobalSaves = new Map();
+
+        const refreshServerModel = () => {
+            const prev = rendering;
+            rendering = true;
+            try {
+                const idx = Math.max(0, servers.findIndex(s => s.id === editingId));
+                editingId = servers[idx].id;
+                serverRow.model = Gtk.StringList.new(servers.map(serverLabel));
+                serverRow.selected = idx;
+                removeServerBtn.sensitive = servers.length > 1;
+            } finally {
+                rendering = prev;
+            }
+        };
+
         const flushEntrySaves = () => {
-            for (const [key, entry] of pendingEntrySaves) {
+            if (serverSaveTimer) {
+                GLib.source_remove(serverSaveTimer);
+                serverSaveTimer = 0;
+                const saved = saveServers(settings, servers, editingId);
+                servers = saved.servers;
+                editingId = saved.activeServerId;
+                refreshServerModel();
+            }
+            for (const [key, entry] of pendingGlobalSaves) {
                 GLib.source_remove(entry.timerId);
                 if (settings.get_string(key) !== entry.row.text)
                     settings.set_string(key, entry.row.text);
             }
-            pendingEntrySaves.clear();
+            pendingGlobalSaves.clear();
         };
-        for (const [key, titleKey] of [['display-name', 'displayName'], ['primary-host', 'primaryHost'],
-            ['fallback-host', 'fallbackHost'], ['ssh-config-path', 'sshConfigPath'],
-            ['ssh-executable', 'sshExecutable']]) {
+
+        const scheduleServerSave = () => {
+            if (serverSaveTimer)
+                GLib.source_remove(serverSaveTimer);
+            serverSaveTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+                serverSaveTimer = 0;
+                const saved = saveServers(settings, servers, editingId);
+                servers = saved.servers;
+                editingId = saved.activeServerId;
+                refreshServerModel();
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+
+        const serverFields = new Map();
+        for (const [prop, titleKey] of [
+            ['displayName', 'displayName'],
+            ['primaryHost', 'primaryHost'],
+            ['fallbackHost', 'fallbackHost'],
+        ]) {
             const row = new Adw.EntryRow();
-            row.text = settings.get_string(key);
             row.connect('changed', () => {
-                const existing = pendingEntrySaves.get(key);
-                if (existing)
-                    GLib.source_remove(existing.timerId);
-                const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
-                    pendingEntrySaves.delete(key);
-                    if (settings.get_string(key) !== row.text)
-                        settings.set_string(key, row.text);
-                    return GLib.SOURCE_REMOVE;
-                });
-                pendingEntrySaves.set(key, {timerId, row});
+                if (rendering)
+                    return;
+                servers = servers.map(s => (s.id === editingId ? {...s, [prop]: row.text} : s));
+                scheduleServerSave();
             });
             connection.add(row);
-            entryRows.set(titleKey, row);
+            serverFields.set(prop, {row, titleKey});
         }
+
         const testRow = new Adw.ActionRow();
         const testButton = new Gtk.Button({valign: Gtk.Align.CENTER});
         testRow.add_suffix(testButton);
         connection.add(testRow);
+
+        const globalFields = new Map();
+        for (const [key, titleKey] of [
+            ['ssh-config-path', 'sshConfigPath'],
+            ['ssh-executable', 'sshExecutable'],
+        ]) {
+            const row = new Adw.EntryRow();
+            row.text = settings.get_string(key);
+            row.connect('changed', () => {
+                const existing = pendingGlobalSaves.get(key);
+                if (existing)
+                    GLib.source_remove(existing.timerId);
+                const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+                    pendingGlobalSaves.delete(key);
+                    if (settings.get_string(key) !== row.text)
+                        settings.set_string(key, row.text);
+                    return GLib.SOURCE_REMOVE;
+                });
+                pendingGlobalSaves.set(key, {timerId, row});
+            });
+            connection.add(row);
+            globalFields.set(titleKey, row);
+        }
         page.add(connection);
 
         const polling = new Adw.PreferencesGroup();
         const intervalRows = new Map();
-        for (const [key, titleKey] of [['refresh-interval', 'baseInterval'],
-            ['battery-interval', 'batteryInterval']]) {
+        for (const [key, titleKey] of [
+            ['refresh-interval', 'baseInterval'],
+            ['battery-interval', 'batteryInterval'],
+        ]) {
             const row = new Adw.ComboRow();
             row.connect('notify::selected', () => {
                 if (rendering)
@@ -92,6 +167,20 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
         const collector = new Collector();
         let testing = false;
         let testState = {kind: 'ready'};
+
+        const loadSelectedServer = () => {
+            const prev = rendering;
+            rendering = true;
+            try {
+                const srv = servers.find(s => s.id === editingId) ?? servers[0];
+                editingId = srv.id;
+                for (const [prop, {row}] of serverFields)
+                    row.text = srv[prop] ?? '';
+            } finally {
+                rendering = prev;
+            }
+        };
+
         const renderTestStatus = () => {
             const lang = language();
             if (testing) {
@@ -108,6 +197,7 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
                 testRow.subtitle = tr(lang, 'testHint');
             }
         };
+
         const renderLabels = () => {
             rendering = true;
             try {
@@ -121,15 +211,23 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
                 appearanceRow.selected = APPEARANCES.indexOf(appearanceOf(settings));
                 connection.title = tr(lang, 'connection');
                 connection.description = tr(lang, 'connectionHint');
-                for (const [titleKey, row] of entryRows)
+                serverRow.title = tr(lang, 'activeServer');
+                addServerBtn.label = tr(lang, 'addServer');
+                removeServerBtn.label = tr(lang, 'removeServer');
+                for (const {row, titleKey} of serverFields.values())
+                    row.title = tr(lang, titleKey);
+                for (const [titleKey, row] of globalFields)
                     row.title = tr(lang, titleKey);
                 testRow.title = tr(lang, 'testConnection');
                 testButton.label = tr(lang, 'test');
+                refreshServerModel();
+                loadSelectedServer();
                 renderTestStatus();
                 polling.title = tr(lang, 'polling');
                 for (const [titleKey, {row, key}] of intervalRows) {
                     row.title = tr(lang, titleKey);
-                    row.model = Gtk.StringList.new(INTERVALS.map(seconds => tr(lang, 'secondsOption', {seconds})));
+                    row.model = Gtk.StringList.new(
+                        INTERVALS.map(seconds => tr(lang, 'secondsOption', {seconds})));
                     row.selected = Math.max(0, INTERVALS.indexOf(settings.get_int(key)));
                 }
                 power.title = tr(lang, 'powerAware');
@@ -141,6 +239,53 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
                 rendering = false;
             }
         };
+
+        serverRow.connect('notify::selected', () => {
+            if (rendering)
+                return;
+            flushEntrySaves();
+            const picked = servers[serverRow.selected];
+            if (!picked || picked.id === editingId)
+                return;
+            editingId = picked.id;
+            saveServers(settings, servers, editingId);
+            testState = {kind: 'ready'};
+            loadSelectedServer();
+            renderTestStatus();
+        });
+
+        addServerBtn.connect('clicked', () => {
+            flushEntrySaves();
+            const ids = new Set(servers.map(s => s.id));
+            const id = newServerId(ids);
+            const displayName = tr(language(), 'defaultServerName', {index: servers.length + 1});
+            servers = [...servers, {id, displayName, primaryHost: '', fallbackHost: ''}];
+            editingId = id;
+            const saved = saveServers(settings, servers, editingId);
+            servers = saved.servers;
+            editingId = saved.activeServerId;
+            testState = {kind: 'ready'};
+            refreshServerModel();
+            loadSelectedServer();
+            renderTestStatus();
+        });
+
+        removeServerBtn.connect('clicked', () => {
+            if (servers.length <= 1)
+                return;
+            flushEntrySaves();
+            const idx = Math.max(0, servers.findIndex(s => s.id === editingId));
+            servers = servers.filter(s => s.id !== editingId);
+            editingId = servers[Math.max(0, idx - 1)].id;
+            const saved = saveServers(settings, servers, editingId);
+            servers = saved.servers;
+            editingId = saved.activeServerId;
+            testState = {kind: 'ready'};
+            refreshServerModel();
+            loadSelectedServer();
+            renderTestStatus();
+        });
+
         languageRow.connect('notify::selected', () => {
             if (rendering)
                 return;
@@ -184,7 +329,10 @@ export default class RemoteGpuPreferences extends ExtensionPreferences {
                 }
                 testState = {kind: 'success', route, count: gpus.length, name: gpus[0].name};
             } catch (error) {
-                testState = {kind: 'error', message: `${error.code || 'ERROR'}: ${String(error.message).slice(0, 180)}`};
+                testState = {
+                    kind: 'error',
+                    message: `${error.code || 'ERROR'}: ${String(error.message).slice(0, 180)}`,
+                };
             } finally {
                 testing = false;
                 testButton.sensitive = true;

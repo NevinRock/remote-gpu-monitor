@@ -8,7 +8,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {Monitor} from './lib/monitor.js';
-import {panelIconPath, readConfig} from './lib/config.js';
+import {panelIconPath, readConfig, selectServer, serverLabel} from './lib/config.js';
 import {INTERVALS, memoryLevel} from './lib/policy.js';
 import {languageOf, appearanceOf, tr} from './lib/i18n.js';
 import {projectPath} from './lib/parser.js';
@@ -236,7 +236,22 @@ class Indicator extends PanelMenu.Button {
         this.updatedItem = null;
 
         const summary = snapshot ? tr(language, 'gpuCount', {count: snapshot.gpus.length}) : state;
-        this.menu.addMenuItem(infoItem(`${monitor.config.displayName} · ${summary}`, 'gpu-menu-heading'));
+        const heading = compactMenuItem(
+            new PopupMenu.PopupSubMenuMenuItem(`${monitor.config.displayName} · ${summary}`),
+            'gpu-menu-heading');
+        const servers = monitor.config.servers ?? [];
+        for (const srv of servers) {
+            const check = srv.id === monitor.config.activeServerId ? ' ✓' : '';
+            compactMenuItem(heading.menu.addAction(`${serverLabel(srv)}${check}`, () => {
+                if (srv.id !== monitor.config.activeServerId)
+                    selectServer(this.extension.settings, srv.id);
+            }));
+        }
+        heading.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        compactMenuItem(heading.menu.addAction(
+            tr(language, 'manageServers'),
+            () => this.extension.openPreferences()));
+        this.menu.addMenuItem(heading);
 
         if (snapshot) {
             this.updatedItem = infoItem('');
@@ -323,12 +338,16 @@ export default class RemoteGpuExtension extends Extension {
         Main.panel.addToStatusArea(this.uuid, this.indicator, 0, 'right');
 
         this.settingsChanged = this.settings.connect('changed', (_settings, key) => {
-            if (key === 'ui-language')
+            if (key === 'ui-language') {
                 this.indicator.update();
-            else if (key === 'appearance')
+            } else if (key === 'appearance') {
                 this.indicator.applyAppearance();
-            else
+            } else {
+                const hasList = Boolean(this.settings.get_string('servers-json').trim());
+                if (hasList && ['display-name', 'primary-host', 'fallback-host'].includes(key))
+                    return;
                 this.monitor.configure(readConfig(this.settings));
+            }
         });
         this.monitor.start();
         this.indicator.update();

@@ -2,6 +2,8 @@
 <key name="display-name" type="s"><default>'Remote GPU'</default></key>
 <key name="primary-host" type="s"><default>''</default></key>
 <key name="fallback-host" type="s"><default>''</default></key>
+<key name="servers-json" type="s"><default>''</default></key>
+<key name="active-server-id" type="s"><default>''</default></key>
 <key name="ssh-config-path" type="s"><default>''</default></key>
 <key name="ssh-executable" type="s"><default>''</default></key>
 <key name="refresh-interval" type="i"><default>60</default></key>

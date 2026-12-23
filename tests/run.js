@@ -3,7 +3,7 @@ import Gio from 'gi://Gio';
 import {parseCsv, parseGpuSnapshot, parseRemoteOutput, projectPath} from '../lib/parser.js';
 import {sshArgv, classifyFailure, Collector} from '../lib/collector.js';
 import {intervalFor, isStale, memoryLevel} from '../lib/policy.js';
-import {panelIconPath, readConfig} from '../lib/config.js';
+import {panelIconPath, readConfig, saveServers, selectServer} from '../lib/config.js';
 
 let count = 0;
 
@@ -84,6 +84,14 @@ settings.set_string('primary-host', 'gpu-alias');
 check(readConfig(settings).primaryHost === 'gpu-alias', 'settings persistence');
 settings.set_int('refresh-interval', 7);
 check(intervalFor(readConfig(settings), false) === 60, 'invalid interval fallback');
+saveServers(settings, [
+    {id: 'a', displayName: 'a800', primaryHost: 'a800-ssh', fallbackHost: ''},
+    {id: 'b', displayName: 'h100', primaryHost: 'h100-ssh', fallbackHost: 'h100-bak'},
+], 'b');
+check(readConfig(settings).servers.length === 2, 'multi-server persistence');
+check(readConfig(settings).displayName === 'h100', 'active server selected');
+selectServer(settings, 'a');
+check(readConfig(settings).primaryHost === 'a800-ssh', 'server switching updates active host');
 
 // A fake executable proves argv, parsing, nonzero exits and cancellation without a server.
 const path = GLib.build_filenamev([GLib.get_tmp_dir(), `remote-gpu-fake-${GLib.get_monotonic_time()}`]);

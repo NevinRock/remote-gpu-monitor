@@ -128,5 +128,40 @@ check(fake.calls.at(-1) === 'new-server', 'new server queried');
 
 m.stop();
 check(m.timerId === 0 && fake.cancelled > 0, 'shutdown cleanup');
+
+// Multi-server snapshot caching restores cached readings when switching back.
+const multiFake = new FakeCollector();
+const multiCfgA = {
+    ...config,
+    servers: [
+        {id: 'a', displayName: 'a800', primaryHost: 'host-a', fallbackHost: ''},
+        {id: 'b', displayName: 'h100', primaryHost: 'host-b', fallbackHost: ''},
+    ],
+    activeServerId: 'a',
+    displayName: 'a800',
+    primaryHost: 'host-a',
+    fallbackHost: '',
+};
+const multiCfgB = {
+    ...multiCfgA,
+    activeServerId: 'b',
+    displayName: 'h100',
+    primaryHost: 'host-b',
+};
+const multiMon = new Monitor(multiCfgA, () => {}, multiFake);
+multiMon._initPower = () => {};
+multiFake.responses.push(() => Promise.resolve(row));
+multiMon.start();
+await flush();
+check(multiMon.snapshot?.serverId === 'host-a', 'multi-server initial poll');
+multiFake.responses.push(() => Promise.resolve([{...row[0], uuid: 'GPU-B', name: 'H100'}]));
+multiMon.configure(multiCfgB);
+await flush();
+check(multiMon.snapshot?.gpus[0].name === 'H100', 'switched to server B');
+multiFake.responses.push(() => new Promise(() => {}));
+multiMon.configure(multiCfgA);
+check(multiMon.snapshot?.gpus[0].name === 'A800', 'restores cached server A snapshot');
+multiMon.stop();
+
 check(intervalFor(config, true) === 300 && intervalFor(config, false) === 60, 'power policy');
 print(`${count} monitor checks passed`);
